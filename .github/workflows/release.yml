@@ -3,6 +3,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: test "$GITHUB_REF_TYPE" = tag && git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: .go-version
@@ -72,15 +73,23 @@ jobs:
         with:
           name: dist
           path: dist
+      - run: if [ -d dist ]; then cd dist && sha256sum -- * > checksums.txt; fi
       - if: ${{ !github.event.repository.private }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
       - run: |
           flags=()
-          case "$GITHUB_REF_NAME" in
-            *-*) flags+=(--prerelease) ;;
-          esac
+          if ! [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            flags+=(--prerelease)
+          fi
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag "${flags[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" --silent -f sha="$GITHUB_SHA" 2> /dev/null ||
+              gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent -f ref=refs/heads/release -f sha="$GITHUB_SHA"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

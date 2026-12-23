@@ -1,0 +1,30 @@
+name: tag
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    if: ${{ startsWith(github.event.head_commit.message, 'Release v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      contents: write
+    steps:
+      - run: |
+          title=${MESSAGE%%$'\n'*}
+          if ! [[ $title =~ ^Release\ (v[0-9]+\.[0-9]+\.[0-9]+[-.a-z0-9]*)(\ \(#[0-9]+\))?$ ]]; then
+            echo "::error::not a release title: $title"
+            exit 1
+          fi
+          tag=${BASH_REMATCH[1]}
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
