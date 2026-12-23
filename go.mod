@@ -1,5 +1,3 @@
 module github.com/umpty/template-go
 
 go 1.27.0
-
-toolchain go1.27.5

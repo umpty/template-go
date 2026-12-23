@@ -10,7 +10,7 @@ runs everything CI runs: lint, tests with coverage, dependency audit. `make fmt`
 
 ## Requirements
 
-- [Go](https://go.dev/dl/); the toolchain is pinned in `go.mod` and the `go` command fetches it
-- make
+- [Go](https://go.dev/dl/); the toolchain is pinned in `.go-version` and `make` fetches it
+- make and `jq`
 - A C compiler, which the race detector needs on Linux and Windows
 - `make setup` installs the remaining tools into `.tools`

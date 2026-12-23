@@ -7,7 +7,10 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      all:
+      minor:
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
@@ -16,7 +19,10 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      all:
+      minor:
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
         patterns: ["*"]
     ignore:
       - dependency-name: "umpty/*"

@@ -2,15 +2,86 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
+	"runtime"
+	"runtime/debug"
+	"syscall"
 
 	"github.com/umpty/template-go/internal/greet"
 )
 
+const (
+	exitFailure = 1
+	exitUsage   = 2
+)
+
+const usage = "usage: template-go [--help | --version]\n"
+
+const help = usage + `
+  -h, --help  print this help
+  --version   print the version
+
+Exit codes: 0 success, 1 failure, 2 wrong usage
+
+Example: template-go
+`
+
+var errArgument = errors.New("unexpected argument")
+
 func main() {
-	if _, err := fmt.Fprintln(os.Stdout, greet.Greet("world")); err != nil {
-		fmt.Fprintln(os.Stderr, "template-go:", err)
-		os.Exit(1)
+	text, err := respond(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "template-go: %v\n%s", err, usage)
+		os.Exit(exitUsage)
 	}
+
+	if _, err := os.Stdout.WriteString(text); err != nil && !closedPipe(err) {
+		fmt.Fprintf(os.Stderr, "template-go: %v\n", err)
+		os.Exit(exitFailure)
+	}
+}
+
+func respond(arguments []string) (string, error) {
+	flags := flag.NewFlagSet("template-go", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+
+	showVersion := flags.Bool("version", false, "")
+
+	if err := flags.Parse(arguments); errors.Is(err, flag.ErrHelp) {
+		return help, nil
+	} else if err != nil {
+		return "", fmt.Errorf("arguments: %w", err)
+	}
+
+	if flags.NArg() > 0 {
+		return "", fmt.Errorf("%w: %s", errArgument, flags.Arg(0))
+	}
+
+	if *showVersion {
+		return "template-go " + version() + "\n", nil
+	}
+
+	return greet.Greet("world") + "\n", nil
+}
+
+// version returns the tag the program was built from.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "unknown"
+	}
+
+	return info.Main.Version
+}
+
+// closedPipe reports whether err says that the reader of the output is gone.
+// On Unix the runtime ends the program with SIGPIPE before a write returns.
+func closedPipe(err error) bool {
+	const brokenPipe, noData = syscall.Errno(109), syscall.Errno(232)
+
+	return runtime.GOOS == "windows" && (errors.Is(err, brokenPipe) || errors.Is(err, noData))
 }

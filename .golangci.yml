@@ -39,6 +39,7 @@ linters:
     - gocritic
     - godoclint
     - godot
+    - godox
     - gomoddirectives
     - goprintffuncname
     - gosec
@@ -65,14 +66,17 @@ linters:
     - noctx
     - nolintlint
     - nosprintfhostport
+    - paralleltest
     - perfsprint
     - prealloc
     - predeclared
+    - protogetter
     - reassign
     - recvcheck
     - revive
     - rowserrcheck
     - sloglint
+    - spancheck
     - sqlclosecheck
     - staticcheck
     - testableexamples
@@ -104,6 +108,8 @@ linters:
       ignore-comments: true
     gocritic:
       enable-all: true
+    gomoddirectives:
+      toolchain-forbidden: true
     govet:
       enable-all: true
       disable:

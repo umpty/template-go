@@ -1,41 +1,74 @@
-.PHONY: check setup fmt lint test audit lock build
+COVERAGE ?= 90
+COOLDOWN ?= 7
+SCAN ?= package
+PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+
+.PHONY: check setup fmt lint test audit lock build sbom
 
 GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION := v1.11.0
+CYCLONEDX_GOMOD_VERSION := v1.12.0
 
-TOOLS := .tools/$(shell go env GOVERSION)
-EXE := $(shell go env GOEXE)
+export GOTOOLCHAIN := go$(shell cat .go-version)
+export GOENV := off
+export GOFLAGS := -mod=readonly
+export GOPROXY := https://proxy.golang.org
+export GOSUMDB := sum.golang.org
+export GOPRIVATE :=
+export GONOPROXY :=
+export GONOSUMDB :=
+export GOINSECURE :=
+export GOWORK := off
+
+TOOLS := .tools/$(GOTOOLCHAIN)
+EXE := $(if $(filter Windows_NT,$(OS)),.exe)
 GOLANGCI_LINT := $(TOOLS)/golangci-lint-$(GOLANGCI_LINT_VERSION)/golangci-lint$(EXE)
 GOVULNCHECK := $(TOOLS)/govulncheck-$(GOVULNCHECK_VERSION)/govulncheck$(EXE)
-OUT := dist
+CYCLONEDX_GOMOD := $(TOOLS)/cyclonedx-gomod-$(CYCLONEDX_GOMOD_VERSION)/cyclonedx-gomod$(EXE)
+INSTALL = GOBIN="$(CURDIR)/$(@D)" CGO_ENABLED=0 go install
+SYSTEMS = $(sort $(foreach platform,$(PLATFORMS),$(firstword $(subst /, ,$(platform)))))
 
 check: lint test audit
 
-setup: $(GOLANGCI_LINT) $(GOVULNCHECK)
+setup: $(GOLANGCI_LINT) $(GOVULNCHECK) $(CYCLONEDX_GOMOD)
 
 $(GOLANGCI_LINT):
-	GOBIN="$(CURDIR)/$(@D)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	$(INSTALL) github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 $(GOVULNCHECK):
-	GOBIN="$(CURDIR)/$(@D)" go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+	$(INSTALL) golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+
+$(CYCLONEDX_GOMOD):
+	$(INSTALL) github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(CYCLONEDX_GOMOD_VERSION)
 
 fmt: $(GOLANGCI_LINT)
+	go fix ./...
 	$(GOLANGCI_LINT) fmt
 
 lint: $(GOLANGCI_LINT)
+	for module in $$(git ls-files '*/go.mod' ':!*testdata/*'); do test -f "$$(dirname "$$module")/Makefile" || { echo "$$module is a second module without a Makefile, so nothing checks it"; exit 1; }; done
 	go mod tidy -diff
-	go vet ./...
-	$(GOLANGCI_LINT) run
+	for system in $(SYSTEMS); do GOOS=$$system go vet ./... && GOOS=$$system $(GOLANGCI_LINT) run || exit 1; done
 
 test:
 	go test -race -shuffle=on -covermode=atomic -coverpkg=./... -coverprofile=coverage.txt ./...
-	go tool cover -func=coverage.txt | awk '$$1 == "total:" { print; ok = $$3 + 0 >= 90 } END { if (!ok) { print "coverage is below 90 percent"; exit 1 } }'
+	go tool cover -func=coverage.txt | awk -v floor=$(COVERAGE) '$$1 == "total:" { print; ok = $$3 + 0 >= floor } END { if (!ok) { print "coverage is below " floor " percent"; exit 1 } }'
 
-audit: $(GOVULNCHECK)
-	$(GOVULNCHECK) ./...
+audit: $(GOVULNCHECK) $(CYCLONEDX_GOMOD)
+	for system in $(SYSTEMS); do GOOS=$$system $(GOVULNCHECK) -scan $(SCAN) -test ./... || exit 1; done
+	$(CYCLONEDX_GOMOD) mod -json -licenses -assert-licenses -output $(TOOLS)/licenses.json
+	jq -f .github/licenses.jq $(TOOLS)/licenses.json
 
 lock:
 	go mod tidy
+	modules=$$(go list -m -f '{{if .Time}}{{.Time.Unix}} {{.Path}} {{.Version}}{{end}}' all) && echo "$$modules" | awk -v now=$$(date +%s) -v days=$(COOLDOWN) 'NF && $$1 > now - days * 86400 { print $$2, $$3, "is less than " days " days old"; young = 1 } END { exit young }'
 
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$(OUT)/" ./cmd/...
+	rm -rf dist
+	test ! -d cmd || for platform in $(PLATFORMS); do GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "dist/$${platform%/*}-$${platform#*/}/" ./cmd/... || exit 1; done
+
+sbom: $(CYCLONEDX_GOMOD)
+	mkdir -p dist
+	$(CYCLONEDX_GOMOD) mod -json -licenses -std -type $(if $(wildcard cmd),application,library) -output-version 1.6 -output dist/template-go.cdx.json
+
+-include project.mk

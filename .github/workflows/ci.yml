@@ -12,10 +12,20 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   repo:
     uses: umpty/.github/.github/workflows/repo.yml@main
   check:
     uses: umpty/.github/.github/workflows/go.yml@main
+  gate:
+    if: ${{ always() }}
+    needs: [repo, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$REPO" = success && test "$CHECK" = success
+        env:
+          REPO: ${{ needs.repo.result }}
+          CHECK: ${{ needs.check.result }}

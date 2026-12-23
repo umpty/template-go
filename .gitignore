@@ -1,5 +1,5 @@
-.tools/
-dist/
-coverage.txt
-.env
 .DS_Store
+.env
+.tools/
+coverage.txt
+dist/
