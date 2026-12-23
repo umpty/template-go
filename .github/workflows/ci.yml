@@ -18,7 +18,11 @@ jobs:
   repo:
     uses: umpty/.github/.github/workflows/repo.yml@main
   check:
+    if: ${{ !cancelled() }}
+    needs: repo
     uses: umpty/.github/.github/workflows/go.yml@main
+    with:
+      os: ${{ needs.repo.outputs.os }}
   gate:
     if: ${{ always() }}
     needs: [repo, check]

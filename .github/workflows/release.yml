@@ -14,9 +14,10 @@ jobs:
     with:
       release: true
   check:
+    needs: repo
     uses: umpty/.github/.github/workflows/go.yml@main
     with:
-      os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      os: ${{ needs.repo.outputs.os }}
   build:
     needs: [repo, check]
     runs-on: ubuntu-latest
@@ -55,6 +56,12 @@ jobs:
             rm -r "$archive"
           done
       - run: make sbom
+      - run: |
+          case "$OS" in *ubuntu*) ;; *) rm -f dist/*-linux-* ;; esac
+          case "$OS" in *macos*) ;; *) rm -f dist/*-macos-* ;; esac
+          case "$OS" in *windows*) ;; *) rm -f dist/*-windows-* ;; esac
+        env:
+          OS: ${{ needs.repo.outputs.os }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
