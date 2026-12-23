@@ -3,14 +3,19 @@
   "BSL-1.0", "BlueOak-1.0.0", "CC-BY-4.0", "CC0-1.0", "CDLA-Permissive-2.0", "ISC", "MIT",
   "MIT-0", "MPL-2.0", "PSF-2.0", "Python-2.0", "Unicode-3.0", "Zlib"
 ] as $allowed
-| def permitted:
-    gsub("[()]"; "")
-    | split(" OR ")
-    | any(split(" AND ") | all(. as $license | $allowed | index([$license]) != null));
+| def plain:
+    split(" OR ")
+    | any(split(" AND ") | all(. as $license | $license == "#" or ($allowed | index([$license]) != null)));
+  def permitted:
+    if test("\\([^()]*\\)") then
+      capture("^(?<before>.*)\\((?<inner>[^()]*)\\)(?<after>.*)$")
+      | .before + (if .inner | plain then "#" else "?" end) + .after
+      | permitted
+    else plain end;
 [
   (.components // []) | .. | objects | select(has("purl"))
   | ([.licenses[]? | .expression // .license.id // .license.name // "unknown"]) as $licenses
-  | select(($licenses | length) == 0 or ($licenses | all(permitted) | not))
+  | select(($licenses | length) == 0 or ($licenses | all(gsub("#"; "?") | permitted) | not))
   | "\(.name) \(.version): \(if $licenses == [] then "no license" else $licenses | join(", ") end)"
 ]
 | unique
