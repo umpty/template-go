@@ -18,6 +18,7 @@ jobs:
     uses: umpty/.github/.github/workflows/go.yml@main
     with:
       os: ${{ needs.repo.outputs.os }}
+      packages: ${{ needs.repo.outputs.packages }}
   build:
     needs: [repo, check]
     runs-on: ubuntu-latest

@@ -6,7 +6,7 @@ This project follows the [umpty handbook](https://github.com/umpty/handbook). Re
 make check
 ```
 
-runs everything CI runs: lint, tests with coverage, dependency audit. `make fmt` formats. A change is ready when `make check` passes.
+runs the lint, tests and audit of CI. `make fmt` formats. A change is ready when `make check` passes.
 
 ## Requirements
 
