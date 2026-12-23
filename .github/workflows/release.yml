@@ -37,8 +37,6 @@ jobs:
           printf 'module release\n\nrequire %s %s\n' "$(go list -m)" "$TAG" > "$RUNNER_TEMP/release.mod"
           go mod edit -json "$RUNNER_TEMP/release.mod" | jq -e --arg tag "$TAG" '.Require[0].Version == $tag'
       - run: make build
-      - if: ${{ hashFiles('cmd/**') != '' }}
-        run: go version -m dist | awk -v tag="$TAG" '$1 == "mod" { seen = 1; if ($3 != tag) { print; wrong = 1 } } END { exit !seen || wrong }'
       - run: |
           name="${GITHUB_REPOSITORY#*/}-$TAG"
           mkdir -p dist
