@@ -1,0 +1,55 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: umpty/.github/.github/workflows/go.yml@main
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          name="${GITHUB_REPOSITORY#*/}"
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            dir="dist/$name-$GITHUB_REF_NAME-$os-$arch"
+            GOOS="$os" GOARCH="$arch" make build OUT="$dir"
+            cp README.md LICENSE "$dir"
+          done
+      - run: go version -m dist | awk -v tag="$GITHUB_REF_NAME" '$1 == "mod" { seen = 1; if ($3 != tag) { print; wrong = 1 } } END { exit !seen || wrong }'
+      - working-directory: dist
+        run: |
+          for dir in *; do
+            case "$dir" in
+              *-windows-*) zip -qr "$dir.zip" "$dir" ;;
+              *) tar -czf "$dir.tar.gz" "$dir" ;;
+            esac
+          done
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,9 @@
+.editorconfig
+.github/dependabot.yml
+.github/managed
+.github/workflows/ci.yml
+.github/workflows/release.yml
+.golangci.yml
+CONTRIBUTING.md
+LICENSE
+Makefile
