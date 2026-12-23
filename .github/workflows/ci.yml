@@ -19,8 +19,6 @@ jobs:
     uses: umpty/.github/.github/workflows/repo.yml@main
   check:
     uses: umpty/.github/.github/workflows/go.yml@go-version-file
-    with:
-      os: '["macos-latest"]'
   gate:
     if: ${{ always() }}
     needs: [repo, check]
