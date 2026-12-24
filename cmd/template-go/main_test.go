@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,7 +114,11 @@ func run(command *exec.Cmd) error {
 	coverage.Lock()
 	defer coverage.Unlock()
 
-	return command.Run()
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("%s: %w", command.Path, err)
+	}
+
+	return nil
 }
 
 func expect(t *testing.T, stream, got, want string) {
