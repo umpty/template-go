@@ -2,6 +2,7 @@ COVERAGE ?= 90
 COOLDOWN ?= 7
 SCAN ?= package
 SHELL := bash
+recorded = jq --argjson recorded "$$(cat .github/licenses.json 2> /dev/null || echo '{}')" -f .github/recorded.jq
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
 .PHONY: check setup fmt lint test audit lock build sbom notices
@@ -58,7 +59,7 @@ test:
 audit: $(GOVULNCHECK) $(CYCLONEDX_GOMOD) notices
 	for system in $(SYSTEMS); do GOOS=$$system $(GOVULNCHECK) -scan $(SCAN) -test ./... || exit 1; done
 	$(CYCLONEDX_GOMOD) mod -json -licenses -assert-licenses -output $(TOOLS)/licenses.json
-	jq -f .github/licenses.jq $(TOOLS)/licenses.json
+	set -o pipefail; $(recorded) $(TOOLS)/licenses.json | jq -f .github/licenses.jq
 
 lock:
 	go mod tidy
