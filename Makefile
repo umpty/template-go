@@ -1,6 +1,7 @@
 COVERAGE ?= 90
 COOLDOWN ?= 7
 SCAN ?= package
+WITHOUT_CGO ?=
 SHELL := bash
 recorded = jq --argjson recorded "$$(cat .github/licenses.json 2> /dev/null || echo '{}')" -f .github/recorded.jq
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
@@ -51,7 +52,7 @@ lint: $(GOLANGCI_LINT)
 	for module in $$(git ls-files '*/go.mod' ':!*testdata/*'); do test -f "$$(dirname "$$module")/Makefile" || { echo "$$module is a second module without a Makefile, so nothing checks it"; exit 1; }; done
 	go mod tidy -diff
 	for system in $(SYSTEMS); do GOOS=$$system go vet ./... && GOOS=$$system $(GOLANGCI_LINT) run || exit 1; done
-	set -o pipefail; test ! -d cmd || for platform in $(PLATFORMS); do GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=1 go list -deps -f '{{if and .CgoFiles (not .Standard)}}{{.ImportPath}} '$$platform'{{end}}' ./cmd/... || exit 1; done | awk 'NF { on[$$1] = on[$$1] " " $$2 } END { for (name in on) { print name " needs cgo on" on[name] ", and the release is built without cgo"; found = 1 } exit found }'
+	set -o pipefail; test ! -d cmd || for platform in $(PLATFORMS); do GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=1 go list -deps -f '{{if and .CgoFiles (not .Standard)}}{{.ImportPath}} '$$platform'{{end}}' ./cmd/... || exit 1; done | awk -v checked="$(WITHOUT_CGO)" 'BEGIN { split(checked, names); for (i in names) works[names[i]] } NF && !($$1 in works) { on[$$1] = on[$$1] " " $$2 } END { for (name in on) { print name " needs cgo on" on[name] ", and the release is built without cgo"; found = 1 } if (found) print "First build with CGO_ENABLED=0 and run what uses the package. If it works, add the package to WITHOUT_CGO in project.mk"; exit found }'
 
 test:
 	go test -race -shuffle=on -covermode=atomic -coverpkg=./... -coverprofile=coverage.txt ./...
