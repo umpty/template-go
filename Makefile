@@ -51,6 +51,7 @@ lint: $(GOLANGCI_LINT)
 	for module in $$(git ls-files '*/go.mod' ':!*testdata/*'); do test -f "$$(dirname "$$module")/Makefile" || { echo "$$module is a second module without a Makefile, so nothing checks it"; exit 1; }; done
 	go mod tidy -diff
 	for system in $(SYSTEMS); do GOOS=$$system go vet ./... && GOOS=$$system $(GOLANGCI_LINT) run || exit 1; done
+	set -o pipefail; test ! -d cmd || for platform in $(PLATFORMS); do GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=1 go list -deps -f '{{if and .CgoFiles (not .Standard)}}{{.ImportPath}} '$$platform'{{end}}' ./cmd/... || exit 1; done | awk 'NF { on[$$1] = on[$$1] " " $$2 } END { for (name in on) { print name " needs cgo on" on[name] ", and the release is built without cgo"; found = 1 } exit found }'
 
 test:
 	go test -race -shuffle=on -covermode=atomic -coverpkg=./... -coverprofile=coverage.txt ./...
