@@ -41,6 +41,7 @@ jobs:
         run: go version -m dist | awk -v tag="$GITHUB_REF_NAME" '$1 == "mod" { seen = 1; if ($3 != tag) { print; wrong = 1 } } END { exit !seen || wrong }'
       - run: |
           name="${GITHUB_REPOSITORY#*/}-$GITHUB_REF_NAME"
+          make notices
           mkdir -p dist
           cd dist
           for platform in *-*; do
@@ -49,7 +50,7 @@ jobs:
             target="${target/amd64/x86_64}"
             archive="$name-${target/arm64/aarch64}"
             mv "$platform" "$archive"
-            cp ../README.md ../LICENSE "$archive"
+            cp ../README.md ../LICENSE ../NOTICES "$archive"
             case "$platform" in
               windows-*) zip -qr "$archive.zip" "$archive" ;;
               *) tar -czf "$archive.tar.gz" "$archive" ;;

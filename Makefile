@@ -3,7 +3,7 @@ COOLDOWN ?= 7
 SCAN ?= package
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
-.PHONY: check setup fmt lint test audit lock build sbom
+.PHONY: check setup fmt lint test audit lock build sbom notices
 
 GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION := v1.11.0
@@ -54,7 +54,7 @@ test:
 	go test -race -shuffle=on -covermode=atomic -coverpkg=./... -coverprofile=coverage.txt ./...
 	go tool cover -func=coverage.txt | awk -v floor=$(COVERAGE) '$$1 == "total:" { print; ok = $$3 + 0 >= floor } END { if (!ok) { print "coverage is below " floor " percent"; exit 1 } }'
 
-audit: $(GOVULNCHECK) $(CYCLONEDX_GOMOD)
+audit: $(GOVULNCHECK) $(CYCLONEDX_GOMOD) notices
 	for system in $(SYSTEMS); do GOOS=$$system $(GOVULNCHECK) -scan $(SCAN) -test ./... || exit 1; done
 	$(CYCLONEDX_GOMOD) mod -json -licenses -assert-licenses -output $(TOOLS)/licenses.json
 	jq -f .github/licenses.jq $(TOOLS)/licenses.json
@@ -66,6 +66,9 @@ lock:
 build:
 	rm -rf dist
 	test ! -d cmd || for platform in $(PLATFORMS); do GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "dist/$${platform%/*}-$${platform#*/}/" ./cmd/... || exit 1; done
+
+notices:
+	.github/notices.sh $(PLATFORMS)
 
 sbom: $(CYCLONEDX_GOMOD)
 	mkdir -p dist
