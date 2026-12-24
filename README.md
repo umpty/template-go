@@ -4,6 +4,8 @@
 
 Starting point for umpty Go projects.
 
+The template itself is not published on Homebrew.
+
 ## Install and update
 
 Linux and macOS:
