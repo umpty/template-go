@@ -4,6 +4,7 @@
 .github/licenses.jq
 .github/managed
 .github/notices.sh
+.github/recorded.jq
 .github/shipped.sh
 .github/workflows/ci.yml
 .github/workflows/release.yml
