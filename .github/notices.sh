@@ -1,50 +1,75 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ ! -d cmd ]; then
-  exit 0
-fi
+output=$1
+records=.github/notices
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+touch "$work/order"
+status=0
 
-packages=$(for platform in "$@"; do
-  GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Version}}|{{.Dir}}|{{$.Dir}}{{end}}{{end}}' ./cmd/... || exit 1
-done | sort -u)
-
-missing=0
-{
-  while IFS='|' read -r path version directory; do
-    if [ -z "$path" ]; then
-      continue
-    fi
-    found=$(awk -F '|' -v path="$path" '$1 == path { print $4 }' <<< "$packages" | while IFS= read -r package; do
-      while :; do
-        find "$package" -maxdepth 1 -type f
-        if [ "$package" = "$directory" ]; then
-          break
-        fi
-        package=${package%/*}
-      done
-    done | grep -iE '/(licen[cs]e|copying|notice|patents|copyright)[^/]*$' | grep -v '\.go$' | sort -u || true)
-    record=.github/notices/${path//\//_}.txt
-    if [ -z "$found" ] && [ -f "$record" ]; then
-      found=$record
-    fi
-    if [ -z "$found" ]; then
-      echo "$path $version has no license text. Put it in $record" >&2
-      missing=1
-      continue
-    fi
-    printf '%s %s\n\n' "$path" "$version"
-    while IFS= read -r text; do
-      cat "$text"
-      echo
-    done <<< "$found"
-    printf '%s\n\n' ----------------------------------------
-  done < <(cut -d '|' -f 1-3 <<< "$packages" | sort -u)
-  printf 'Go standard library %s\n\n' "$(go env GOVERSION)"
-  root=$(go env GOROOT)
-  if [ ! -f "$root/LICENSE" ]; then
-    root=${root%/*}
+texts() {
+  if [ -f "$1" ]; then
+    echo "$1"
+  elif [ -d "$1" ]; then
+    (cd "$1" && find . -maxdepth 2 -type f \( -ipath './licen[cs]e*' -o -ipath './copying*' -o -ipath './copyright*' \
+      -o -ipath './notice*' -o -ipath './third*party*' \)) | LC_ALL=C sort | while IFS= read -r file; do
+      echo "$1/${file#./}"
+    done
   fi
-  cat "$root/LICENSE" "$(go env GOROOT)/PATENTS"
-} > NOTICES
-exit "$missing"
+}
+
+while IFS=$'\t' read -r name version license source copyright; do
+  record="$records/${name//[^A-Za-z0-9._-]/-}.txt"
+  : > "$work/text"
+  found=$(texts "$source")
+  if [ -f "$record" ]; then
+    found=$record
+  elif ! grep -qivE '/(notice|third)[^/]*$' <<< "$found" || [ -z "$found" ]; then
+    standard=
+    while IFS= read -r choice; do
+      if [ -z "$standard" ] && [ -f "$records/$choice.txt" ] && { [ "$choice" = Apache-2.0 ] || [ -n "$copyright" ]; }; then
+        standard="$records/$choice.txt"
+      fi
+    done <<< "${license// OR /$'\n'}"
+    if [ -z "$standard" ]; then
+      echo "no license text of $name $version ($license) was found. Read it at its source and put it in $record" >&2
+      status=1
+      continue
+    fi
+    if [ -n "$copyright" ]; then
+      printf '%s\n\n' "$copyright" > "$work/text"
+    fi
+    found=$(printf '%s\n%s' "$standard" "$found")
+  fi
+  while IFS= read -r file; do
+    if [ -n "$file" ]; then
+      LC_ALL=C sed $'1s/^\xef\xbb\xbf//' "$file" | tr -d '\r' >> "$work/text"
+      echo >> "$work/text"
+    fi
+  done <<< "$found"
+  sum=$(git hash-object --stdin < "$work/text")
+  if [ ! -f "$work/$sum.text" ]; then
+    mv "$work/text" "$work/$sum.text"
+    echo "$sum" >> "$work/order"
+  fi
+  version=${version#-}
+  echo "$name${version:+ $version} ($license)" >> "$work/$sum.names"
+done < <(tr -d '\r')
+
+if [ "$status" != 0 ]; then
+  exit "$status"
+fi
+{
+  if [ -s "$work/order" ]; then
+    echo "This program contains the software below, each part under its own license."
+  else
+    echo "This program contains no software of others."
+  fi
+  while IFS= read -r sum; do
+    printf '\n%s\n' "================================================================================"
+    LC_ALL=C sort -u "$work/$sum.names"
+    printf '\n'
+    cat "$work/$sum.text"
+  done < "$work/order"
+} > "$output"
