@@ -2,14 +2,21 @@ package main_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 )
+
+// One program at a time: they all write their coverage to the same file, and two at once get in each other's way.
+//
+//nolint:gochecknoglobals // it guards a directory that all tests share
+var coverage sync.Mutex
 
 func TestAnswersArguments(t *testing.T) {
 	t.Parallel()
@@ -41,7 +48,7 @@ func TestAnswersArguments(t *testing.T) {
 			command.Stdout = &stdout
 			command.Stderr = &stderr
 
-			if got := exitCode(t, command.Run()); got != test.code {
+			if got := exitCode(t, run(command)); got != test.code {
 				t.Errorf("exit code = %d, want %d", got, test.code)
 			}
 
@@ -67,7 +74,7 @@ func TestFailsWhenOutputCannotBeWritten(t *testing.T) {
 	command.Stdout = readOnly
 	command.Stderr = &stderr
 
-	if got := exitCode(t, command.Run()); got != 1 {
+	if got := exitCode(t, run(command)); got != 1 {
 		t.Errorf("exit code = %d, want 1", got)
 	}
 
@@ -91,7 +98,7 @@ func TestStopsQuietlyWhenOutputIsClosed(t *testing.T) {
 	command.Stdout = writer
 	command.Stderr = &stderr
 
-	err = command.Run()
+	err = run(command)
 	if runtime.GOOS == "windows" {
 		if err != nil {
 			t.Errorf("run: %v, want success", err)
@@ -101,6 +108,17 @@ func TestStopsQuietlyWhenOutputIsClosed(t *testing.T) {
 	}
 
 	expect(t, "stderr", stderr.String(), "")
+}
+
+func run(command *exec.Cmd) error {
+	coverage.Lock()
+	defer coverage.Unlock()
+
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("%s: %w", command.Path, err)
+	}
+
+	return nil
 }
 
 func expect(t *testing.T, stream, got, want string) {
