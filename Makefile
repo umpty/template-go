@@ -1,6 +1,7 @@
 COVERAGE ?= 90
 COOLDOWN ?= 7
 SCAN ?= package
+SHELL := bash
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
 .PHONY: check setup fmt lint test audit lock build sbom notices
@@ -68,7 +69,7 @@ build:
 	test ! -d cmd || for platform in $(PLATFORMS); do GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "dist/$${platform%/*}-$${platform#*/}/" ./cmd/... || exit 1; done
 
 notices:
-	.github/notices.sh $(PLATFORMS)
+	set -o pipefail; .github/shipped.sh $(PLATFORMS) | .github/notices.sh NOTICES
 
 sbom: $(CYCLONEDX_GOMOD)
 	mkdir -p dist

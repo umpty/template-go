@@ -1,6 +1,6 @@
 .DS_Store
 .env
 .tools/
-NOTICES
+/NOTICES
 coverage.txt
 dist/
