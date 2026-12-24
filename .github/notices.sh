@@ -19,6 +19,17 @@ texts() {
   fi
 }
 
+bundled() {
+  if [ -d "$1" ]; then
+    (cd "$1" && find . -mindepth 2 \( -iname 'test*' -o -iname 'example*' -o -iname 'bench*' -o -iname 'contrib' -o -iname 'doc*' \
+      -o -iname 'programs' -o -iname 'fuzz*' -o -name node_modules -o -name .git \) -prune -o \
+      -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \) ! -name '*.go' ! -name '*.rs' ! -name '*.py' -print) | LC_ALL=C sort |
+      while IFS= read -r file; do
+        echo "$1/${file#./}"
+      done
+  fi
+}
+
 while IFS=$'\t' read -r name version license source copyright; do
   record="$records/${name//[^A-Za-z0-9._-]/-}.txt"
   : > "$work/text"
@@ -42,6 +53,7 @@ while IFS=$'\t' read -r name version license source copyright; do
     fi
     found=$(printf '%s\n%s' "$standard" "$found")
   fi
+  found=$(printf '%s\n%s' "$found" "$(bundled "$source" | grep -vxFf <(printf '%s\n' "$found") || true)")
   while IFS= read -r file; do
     if [ -n "$file" ]; then
       LC_ALL=C sed $'1s/^\xef\xbb\xbf//' "$file" | tr -d '\r' >> "$work/text"
