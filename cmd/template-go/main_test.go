@@ -1,7 +1,9 @@
 package main_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,12 +13,41 @@ import (
 	"testing"
 )
 
+//nolint:gochecknoglobals // TestMain is the only way to share it, and it is written once
+var binary string
+
+func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	directory, err := os.MkdirTemp("", "template-go-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+
+		return 1
+	}
+
+	defer func() {
+		if failure := os.RemoveAll(directory); failure != nil {
+			fmt.Fprintln(os.Stderr, failure)
+		}
+	}()
+
+	binary, err = build(directory)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+
+		return 1
+	}
+
+	return m.Run()
+}
+
 func TestAnswersArguments(t *testing.T) {
 	t.Parallel()
 
 	const usage = "usage: template-go "
-
-	binary := build(t)
 
 	for _, test := range []struct {
 		name      string
@@ -63,7 +94,7 @@ func TestFailsWhenOutputCannotBeWritten(t *testing.T) {
 
 	var stderr strings.Builder
 
-	command := exec.CommandContext(t.Context(), build(t))
+	command := exec.CommandContext(t.Context(), binary)
 	command.Stdout = readOnly
 	command.Stderr = &stderr
 
@@ -87,7 +118,7 @@ func TestStopsQuietlyWhenOutputIsClosed(t *testing.T) {
 
 	var stderr strings.Builder
 
-	command := exec.CommandContext(t.Context(), build(t))
+	command := exec.CommandContext(t.Context(), binary)
 	command.Stdout = writer
 	command.Stderr = &stderr
 
@@ -144,22 +175,28 @@ func closeFile(t *testing.T, file *os.File) {
 	}
 }
 
-func build(t *testing.T) string {
-	t.Helper()
-
-	binary := filepath.Join(t.TempDir(), "template-go")
+// build also runs the program once. The first run writes the coverage description that all later ones share, and
+// processes that do so at the same time get in each other's way.
+func build(directory string) (string, error) {
+	path := filepath.Join(directory, "template-go")
 	if runtime.GOOS == "windows" {
-		binary += ".exe"
+		path += ".exe"
 	}
 
-	arguments := []string{"build", "-o", binary}
+	arguments := []string{"build", "-o", path}
 	if os.Getenv("GOCOVERDIR") != "" {
 		arguments = append(arguments, "-cover", "-covermode=atomic")
 	}
 
-	if output, err := exec.CommandContext(t.Context(), "go", arguments...).CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, output)
+	ctx := context.Background()
+
+	if output, err := exec.CommandContext(ctx, "go", arguments...).CombinedOutput(); err != nil {
+		return "", fmt.Errorf("go build: %w\n%s", err, output)
 	}
 
-	return binary
+	if output, err := exec.CommandContext(ctx, path, "--version").CombinedOutput(); err != nil {
+		return "", fmt.Errorf("first run: %w\n%s", err, output)
+	}
+
+	return path, nil
 }
