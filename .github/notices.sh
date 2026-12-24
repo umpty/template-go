@@ -23,7 +23,7 @@ bundled() {
   if [ -d "$1" ]; then
     (cd "$1" && find . -mindepth 2 \( -iname 'test*' -o -iname 'example*' -o -iname 'bench*' -o -iname 'contrib' -o -iname 'doc*' \
       -o -iname 'programs' -o -iname 'fuzz*' -o -name node_modules -o -name .git \) -prune -o \
-      -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \) ! -name '*.go' ! -name '*.rs' ! -name '*.py' -print) | LC_ALL=C sort |
+      -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname '*.licen[cs]e' -o -iname '*.licen[cs]e.*' \) ! -name '*.go' ! -name '*.rs' ! -name '*.py' -print) | LC_ALL=C sort |
       while IFS= read -r file; do
         echo "$1/${file#./}"
       done
